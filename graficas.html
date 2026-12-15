@@ -1,0 +1,331 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Servicios Sociales de Cádiz</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f0f5f7;
+            margin: 0;
+            color: #234052;
+        }
+
+        header {
+            background: linear-gradient(120deg, #245b78, #399b91);
+            color: white;
+            text-align: center;
+            padding: 40px 20px;
+        }
+
+        h1 {
+            margin: 0;
+        }
+
+        main {
+            max-width: 1100px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        .resumen, .graficos {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .tarjeta {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            text-align: center;
+            box-shadow: 0 4px 15px #00000012;
+            min-width: 0;
+            animation: aparecer 1s ease;
+        }
+
+        .numero {
+            font-size: 38px;
+            font-weight: bold;
+            color: #399b91;
+        }
+
+        .grafico {
+            position: relative;
+            height: 300px;
+        }
+
+        h2 {
+            font-size: 19px;
+        }
+
+        footer {
+            text-align: center;
+            background: #245b78;
+            color: white;
+            padding: 20px;
+        }
+
+        #estado {
+            text-align: center;
+        }
+
+        @keyframes aparecer {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>Servicios Sociales de Cádiz</h1>
+    <p>Análisis y visualización de datos anonimizados</p>
+</header>
+
+<main>
+
+    <p id="estado">Cargando datos...</p>
+
+    <section class="resumen">
+        <div class="tarjeta">
+            <h2>Total de usuarios</h2>
+            <div class="numero" id="total">—</div>
+        </div>
+
+        <div class="tarjeta">
+            <h2>Edad media</h2>
+            <div class="numero" id="media">—</div>
+        </div>
+
+        <div class="tarjeta">
+            <h2>Mayores de edad</h2>
+            <div class="numero" id="adultos">—</div>
+        </div>
+    </section>
+
+    <section class="graficos">
+
+        <div class="tarjeta">
+            <h2>Usuarios por población</h2>
+            <div class="grafico">
+                <canvas id="poblaciones"></canvas>
+            </div>
+        </div>
+
+        <div class="tarjeta">
+            <h2>Mayores de edad por población</h2>
+            <div class="grafico">
+                <canvas id="mayores"></canvas>
+            </div>
+        </div>
+
+        <div class="tarjeta">
+            <h2>Porcentaje de mayores de edad</h2>
+            <div class="grafico">
+                <canvas id="porcentajes"></canvas>
+            </div>
+        </div>
+
+        <div class="tarjeta">
+            <h2>Situación laboral de los usuarios</h2>
+            <div class="grafico">
+                <canvas id="laboral"></canvas>
+            </div>
+        </div>
+
+    </section>
+
+</main>
+
+<footer>
+    Grado en Trabajo Social · Universidad de Cádiz
+    <br>
+    Práctica de visualización de datos anonimizados
+</footer>
+
+<script>
+const colores = [
+    "#245b78",
+    "#399b91",
+    "#79b8d1",
+    "#e5b567",
+    "#9c89b8"
+];
+
+Chart.defaults.animation.duration = 2000;
+Chart.defaults.animation.easing = "easeOutQuart";
+
+Papa.parse("datos/usuarios_anonimizados.csv", {
+    download: true,
+    header: true,
+    skipEmptyLines: true,
+
+    complete: function(resultado) {
+
+        const datos = resultado.data.filter(
+            fila => fila["Población"] &&
+            String(fila["Edad"] ?? "").trim() !== "" &&
+            Number.isFinite(Number(fila["Edad"]))
+        );
+
+        if (!datos.length) {
+            document.getElementById("estado").textContent =
+                "No se han encontrado datos válidos en el CSV.";
+            return;
+        }
+
+        const total = datos.length;
+
+        const media = datos.reduce(
+            (suma, fila) => suma + Number(fila["Edad"]), 0
+        ) / total;
+
+        const adultos = datos.filter(
+            fila => Number(fila["Edad"]) >= 18
+        ).length;
+
+        document.getElementById("total").textContent = total;
+
+        document.getElementById("media").textContent =
+            media.toFixed(1).replace(".", ",") + " años";
+
+        document.getElementById("adultos").textContent = adultos;
+
+        document.getElementById("estado").textContent =
+            "Datos cargados correctamente";
+
+        const poblaciones = {};
+        const mayores = {};
+        const laboral = {};
+
+        datos.forEach(fila => {
+
+            const ciudad = fila["Población"].trim();
+            const edad = Number(fila["Edad"]);
+
+            let situacion = (fila["Situación laboral"] || "Sin indicar").trim();
+
+            if (situacion === "Activa") situacion = "Activo";
+            if (situacion === "Desempleada") situacion = "Desempleado";
+            if (situacion === "Jubilada") situacion = "Jubilado";
+
+            poblaciones[ciudad] =
+                (poblaciones[ciudad] || 0) + 1;
+
+            mayores[ciudad] =
+                (mayores[ciudad] || 0) + (edad >= 18 ? 1 : 0);
+
+            laboral[situacion] =
+                (laboral[situacion] || 0) + 1;
+        });
+
+        const ciudades = Object.keys(poblaciones);
+
+        const porcentajes = ciudades.map(ciudad =>
+            Number((mayores[ciudad] / poblaciones[ciudad] * 100).toFixed(1))
+        );
+
+        new Chart(document.getElementById("poblaciones"), {
+            type: "pie",
+            data: {
+                labels: ciudades,
+                datasets: [{
+                    data: Object.values(poblaciones),
+                    backgroundColor: colores
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false
+            }
+        });
+
+        new Chart(document.getElementById("mayores"), {
+            type: "bar",
+            data: {
+                labels: ciudades,
+                datasets: [{
+                    label: "Mayores de edad",
+                    data: ciudades.map(ciudad => mayores[ciudad]),
+                    backgroundColor: colores,
+                    borderRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { precision: 0 }
+                    }
+                }
+            }
+        });
+
+        new Chart(document.getElementById("porcentajes"), {
+            type: "bar",
+            data: {
+                labels: ciudades,
+                datasets: [{
+                    label: "Porcentaje (%)",
+                    data: porcentajes,
+                    backgroundColor: colores,
+                    borderRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: {
+                            callback: valor => valor + "%"
+                        }
+                    }
+                }
+            }
+        });
+
+        new Chart(document.getElementById("laboral"), {
+            type: "doughnut",
+            data: {
+                labels: Object.keys(laboral),
+                datasets: [{
+                    data: Object.values(laboral),
+                    backgroundColor: colores
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false
+            }
+        });
+    },
+
+    error: function() {
+        document.getElementById("estado").textContent =
+            "No se ha podido cargar el CSV. Comprueba la carpeta datos y abre la web con Live Server.";
+    }
+});
+</script>
+
+</body>
+</html>
